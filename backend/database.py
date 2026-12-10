@@ -1,30 +1,42 @@
+
 """
-Simple PostgreSQL connection helper using psycopg2.
-No ORM (no SQLAlchemy) - plain SQL queries only.
+PostgreSQL connection helper using psycopg2.
+Supports local PostgreSQL and Render PostgreSQL.
 """
+
+import os
 import psycopg2
 import psycopg2.extras
 
-# ---- Update these values to match your local PostgreSQL setup ----
-DB_CONFIG = {
-    "host": "127.0.0.1",  # Use IPv4 to avoid localhost resolving to ::1
-    "port": 5432,
-    "dbname": "hiremind",
-    "user": "postgres",
-    "password": "khushi22",
-}
-
 
 def get_connection():
-    """Return a new psycopg2 connection."""
-    return psycopg2.connect(**DB_CONFIG)
+    """Return a PostgreSQL connection."""
+
+    database_url = os.getenv("DATABASE_URL")
+
+    # Production: Render PostgreSQL
+    if database_url:
+        return psycopg2.connect(
+            database_url,
+            sslmode="require"
+        )
+
+    # Local development: Local PostgreSQL
+    return psycopg2.connect(
+        host=os.getenv("DB_HOST", "127.0.0.1"),
+        port=os.getenv("DB_PORT", "5432"),
+        dbname=os.getenv("DB_NAME", "hiremind"),
+        user=os.getenv("DB_USER", "postgres"),
+        password=os.getenv("DB_PASSWORD", "")
+    )
 
 
 def fetch_all(query, params=None):
-    """Run a SELECT query and return a list of dict rows."""
     conn = get_connection()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn.cursor(
+            cursor_factory=psycopg2.extras.RealDictCursor
+        ) as cur:
             cur.execute(query, params or ())
             rows = cur.fetchall()
             return [dict(row) for row in rows]
@@ -33,10 +45,11 @@ def fetch_all(query, params=None):
 
 
 def fetch_one(query, params=None):
-    """Run a SELECT query and return a single dict row (or None)."""
     conn = get_connection()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn.cursor(
+            cursor_factory=psycopg2.extras.RealDictCursor
+        ) as cur:
             cur.execute(query, params or ())
             row = cur.fetchone()
             return dict(row) if row else None
@@ -45,16 +58,20 @@ def fetch_one(query, params=None):
 
 
 def execute(query, params=None, returning=False):
-    """Run an INSERT/UPDATE/DELETE query. If returning=True, return the returned row."""
     conn = get_connection()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn.cursor(
+            cursor_factory=psycopg2.extras.RealDictCursor
+        ) as cur:
             cur.execute(query, params or ())
             result = None
+
             if returning:
                 row = cur.fetchone()
                 result = dict(row) if row else None
+
         conn.commit()
         return result
+
     finally:
         conn.close()
